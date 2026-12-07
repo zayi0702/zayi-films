@@ -16,7 +16,6 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
-import id.zayi.films.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Request
@@ -154,7 +153,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
             (100 * record.doneBytes / record.totalBytes).toInt()
         } else 0
         val notification = NotificationCompat.Builder(applicationContext, "downloads")
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle("Downloading $title")
             .setContentText("$percent%")
             .setProgress(100, percent, record.totalBytes <= 0)

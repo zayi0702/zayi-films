@@ -18,6 +18,7 @@ data class FilmCard(
     val position_seconds: Long = 0,
     val progress_percent: Double = 0.0,
     val has_cover: Boolean = false,
+    val container: String = "",
 ) {
     val tagLine: String
         get() = listOf(
@@ -71,7 +72,7 @@ data class FilmDetail(
     fun toCard(): FilmCard = FilmCard(
         id, title, year, duration_seconds, size_bytes, actors, genres,
         countries, studio, added_at, watched, position_seconds,
-        progress_percent, has_cover,
+        progress_percent, has_cover, container,
     )
 }
 

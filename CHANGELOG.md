@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.1 — 2026-12-07
+
+- Downloads keep the film file type, so downloaded films
+  play offline in every format.
+- Search and filters no longer stall when changed fast.
+- Picture in picture shows the film only, no controls.
+- Download button says Pause while a download runs.
+
 ## 1.0.0 — 2026-12-07
 
 First release.

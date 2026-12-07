@@ -140,7 +140,8 @@ class AppStore(context: Context) {
     fun startDownload(card: FilmCard) {
         val existing = local.download(card.id)
         if (existing != null && existing.state == "done") return
-        val ext = "mp4"
+        val ext = card.container.lowercase()
+            .takeIf { it in setOf("mp4", "mkv", "mov") } ?: "mp4"
         val record = (existing ?: DownloadRecord(
             filmId = card.id,
             title = card.title,

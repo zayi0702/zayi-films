@@ -84,6 +84,8 @@ import java.io.File
 /** MainActivity calls this when the viewer leaves the app. */
 object PlayerSession {
     var onUserLeave: (() -> Unit)? = null
+    val inPictureInPicture =
+        androidx.compose.runtime.mutableStateOf(false)
 }
 
 private data class TrackChoice(
@@ -147,7 +149,16 @@ fun PlayerScreen(
         error = null
         buffering = true
         val item = when {
-            localFile != null -> MediaItem.fromUri(android.net.Uri.fromFile(localFile))
+            localFile != null -> MediaItem.Builder()
+                .setUri(android.net.Uri.fromFile(localFile))
+                .setMimeType(
+                    when (localFile.extension.lowercase()) {
+                        "mkv" -> "video/x-matroska"
+                        "mov" -> "video/quicktime"
+                        else -> MimeTypes.VIDEO_MP4
+                    }
+                )
+                .build()
             smallerCopy -> MediaItem.Builder()
                 .setUri(store.api.hlsUrl(film.id))
                 .setMimeType(MimeTypes.APPLICATION_M3U8)
@@ -359,7 +370,7 @@ fun PlayerScreen(
             )
         }
 
-        if (controls) {
+        if (controls && !PlayerSession.inPictureInPicture.value) {
             Column(
                 Modifier
                     .fillMaxSize()

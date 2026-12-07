@@ -241,9 +241,9 @@ fun DetailScreen(
                         BorderedButton(
                             text = when (download?.state) {
                                 "done" -> "Downloaded"
-                                "downloading" -> "Downloading ${downloadPercent(download)}%"
+                                "downloading" -> "Pause download"
                                 "paused" -> "Resume download"
-                                "waiting" -> "Download waiting"
+                                "waiting" -> "Pause download"
                                 else -> "Download"
                             },
                             onClick = {

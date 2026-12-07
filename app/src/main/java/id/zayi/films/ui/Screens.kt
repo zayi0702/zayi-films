@@ -87,6 +87,7 @@ fun LoginScreen(store: AppStore) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(store.notice) }
     val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) { store.notice = null }
 
     fun signIn() {
         if (busy) return
@@ -226,11 +227,12 @@ fun SearchField(
     value: String,
     onValueChange: (String) -> Unit,
     modifier: Modifier = Modifier,
+    placeholder: String = "Search title, actor, genre",
 ) {
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
-        placeholder = { Text("Search title, actor, genre") },
+        placeholder = { Text(placeholder) },
         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
         trailingIcon = {
             if (value.isNotEmpty()) {
@@ -688,6 +690,7 @@ fun OptionPicker(
                         value = search,
                         onValueChange = { search = it },
                         modifier = Modifier.fillMaxWidth(),
+                        placeholder = "Search $title",
                     )
                     Spacer(Modifier.height(10.dp))
                 }
@@ -779,9 +782,11 @@ fun AllFilmsGrid(
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val gridState = rememberLazyGridState()
+    var generation by remember { mutableIntStateOf(0) }
 
     fun load(nextPage: Int, replace: Boolean) {
-        if (loading) return
+        if (loading && !replace) return
+        val gen = if (replace) ++generation else generation
         loading = true
         scope.launch {
             try {
@@ -796,17 +801,20 @@ fun AllFilmsGrid(
                     studio = filters.studio,
                     page = nextPage,
                 )
+                if (gen != generation) return@launch
                 films = if (replace) result.items else films + result.items
                 page = result.page
                 pages = result.pages
                 total = result.total
                 error = null
             } catch (e: ApiException) {
-                if (e.signedOut) store.onSignedOut() else error = e.message
+                if (gen == generation) {
+                    if (e.signedOut) store.onSignedOut() else error = e.message
+                }
             } catch (e: Exception) {
-                error = "Films did not load. Try again."
+                if (gen == generation) error = "Films did not load. Try again."
             } finally {
-                loading = false
+                if (gen == generation) loading = false
             }
         }
     }
