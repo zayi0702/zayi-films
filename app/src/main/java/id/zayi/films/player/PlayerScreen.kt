@@ -7,7 +7,14 @@ import android.util.Rational
 import android.view.ViewGroup
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +29,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -30,14 +38,14 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.filled.ScreenRotation
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -50,6 +58,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,6 +74,7 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.Tracks
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -76,6 +87,10 @@ import id.zayi.films.data.AppStore
 import id.zayi.films.data.FilmDetail
 import id.zayi.films.ui.ActionChip
 import id.zayi.films.ui.BorderedButton
+import id.zayi.films.ui.DangerButton
+import id.zayi.films.ui.House
+import id.zayi.films.ui.IconDiscButton
+import id.zayi.films.ui.LocalReduceMotion
 import id.zayi.films.ui.PrimaryButton
 import id.zayi.films.ui.formatClock
 import kotlinx.coroutines.delay
@@ -95,6 +110,7 @@ private data class TrackChoice(
     val selected: Boolean,
 )
 
+@UnstableApi
 @Composable
 fun PlayerScreen(
     store: AppStore,
@@ -364,27 +380,71 @@ fun PlayerScreen(
         )
 
         if (buffering && error == null) {
-            CircularProgressIndicator(
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.align(Alignment.Center).size(56.dp),
-            )
+            Column(
+                Modifier.align(Alignment.Center),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(
+                    Modifier.size(76.dp)
+                        .shadow(10.dp, CircleShape, clip = false)
+                        .clip(CircleShape)
+                        .background(Color(0xCC1C1F25))
+                        .border(1.dp, House.Copper, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator(
+                        color = House.Copper,
+                        modifier = Modifier.size(40.dp),
+                        strokeWidth = 3.5.dp,
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                Text("Loading film", color = Color.White,
+                    style = MaterialTheme.typography.labelLarge)
+            }
         }
 
-        if (controls && !PlayerSession.inPictureInPicture.value) {
+        val reduceMotion = LocalReduceMotion.current
+        AnimatedVisibility(
+            visible = controls && !PlayerSession.inPictureInPicture.value,
+            enter = if (reduceMotion) EnterTransition.None else fadeIn(tween(200)),
+            exit = if (reduceMotion) ExitTransition.None else fadeOut(tween(160)),
+        ) {
+            Box(Modifier.fillMaxSize()) {
+                // Scrims purpose: controls stay readable over bright scenes.
+                Box(
+                    Modifier.fillMaxWidth().height(120.dp)
+                        .align(Alignment.TopCenter)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color(0xCC000000), Color.Transparent)
+                            )
+                        )
+                )
+                Box(
+                    Modifier.fillMaxWidth().height(190.dp)
+                        .align(Alignment.BottomCenter)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Transparent, Color(0xD9000000))
+                            )
+                        )
+                )
             Column(
                 Modifier
                     .fillMaxSize()
-                    .background(Color(0x66000000))
                     .padding(16.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { savePlace(); onBack() }) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                            tint = Color.White,
-                        )
-                    }
+                    IconDiscButton(
+                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        description = "Back",
+                        onClick = { savePlace(); onBack() },
+                        container = Color(0xCC1C1F25),
+                        content = Color.White,
+                        borderColor = House.Copper,
+                    )
+                    Spacer(Modifier.width(12.dp))
                     Text(
                         film.title,
                         color = Color.White,
@@ -393,24 +453,39 @@ fun PlayerScreen(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
-                    IconButton(onClick = { landscape = !landscape }) {
-                        Icon(
-                            Icons.Filled.ScreenRotation,
-                            contentDescription = "Turn screen",
-                            tint = Color.White,
-                        )
-                    }
-                    BorderedButton("Tracks and speed", onClick = { showMenu = true })
+                    IconDiscButton(
+                        icon = Icons.Filled.ScreenRotation,
+                        description = "Turn screen",
+                        onClick = { landscape = !landscape },
+                        container = Color(0xCC1C1F25),
+                        content = Color.White,
+                        borderColor = House.Copper,
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    BorderedButton(
+                        "Tracks",
+                        icon = Icons.Filled.Tune,
+                        onClick = { showMenu = true },
+                    )
                 }
 
                 Spacer(Modifier.weight(1f))
 
                 if (error != null) {
                     Column(
-                        Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+                        Modifier.fillMaxWidth().padding(horizontal = 24.dp)
+                            .shadow(8.dp, RoundedCornerShape(16.dp), clip = false)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color(0xE61C1F25))
+                            .border(1.dp, House.Copper, RoundedCornerShape(16.dp))
+                            .padding(20.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Text(error.orEmpty(), color = Color.White)
+                        Text("This film did not play",
+                            color = Color.White,
+                            style = MaterialTheme.typography.titleMedium)
+                        Spacer(Modifier.height(6.dp))
+                        Text(error.orEmpty(), color = Color(0xFFD9D4CB))
                         Spacer(Modifier.height(14.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             if (localFile == null && !smallerCopy) {
@@ -431,47 +506,42 @@ fun PlayerScreen(
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(
-                        onClick = { player.seekTo((player.currentPosition - 10_000).coerceAtLeast(0)) },
-                        modifier = Modifier.size(64.dp),
-                    ) {
-                        Icon(
-                            Icons.Filled.Replay10,
-                            contentDescription = "Back 10 seconds",
-                            tint = Color.White,
-                            modifier = Modifier.size(40.dp),
-                        )
-                    }
+                    IconDiscButton(
+                        icon = Icons.Filled.Replay10,
+                        description = "Back 10 seconds",
+                        onClick = {
+                            player.seekTo(
+                                (player.currentPosition - 10_000).coerceAtLeast(0)
+                            )
+                        },
+                        size = 64.dp,
+                        container = Color(0xCC1C1F25),
+                        content = Color.White,
+                        borderColor = House.Copper,
+                    )
                     Spacer(Modifier.width(24.dp))
-                    Box(
-                        Modifier
-                            .size(76.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary)
-                            .clickable {
-                                if (player.isPlaying) player.pause() else player.play()
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                            contentDescription = if (playing) "Pause" else "Play",
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(42.dp),
-                        )
-                    }
+                    IconDiscButton(
+                        icon = if (playing) Icons.Filled.Pause
+                        else Icons.Filled.PlayArrow,
+                        description = if (playing) "Pause" else "Play",
+                        onClick = {
+                            if (player.isPlaying) player.pause() else player.play()
+                        },
+                        size = 80.dp,
+                        container = House.Copper,
+                        content = House.OnCopper,
+                        borderColor = House.CopperBright,
+                    )
                     Spacer(Modifier.width(24.dp))
-                    IconButton(
+                    IconDiscButton(
+                        icon = Icons.Filled.Forward10,
+                        description = "Forward 10 seconds",
                         onClick = { player.seekTo(player.currentPosition + 10_000) },
-                        modifier = Modifier.size(64.dp),
-                    ) {
-                        Icon(
-                            Icons.Filled.Forward10,
-                            contentDescription = "Forward 10 seconds",
-                            tint = Color.White,
-                            modifier = Modifier.size(40.dp),
-                        )
-                    }
+                        size = 64.dp,
+                        container = Color(0xCC1C1F25),
+                        content = Color.White,
+                        borderColor = House.Copper,
+                    )
                 }
 
                 Spacer(Modifier.height(10.dp))
@@ -485,25 +555,44 @@ fun PlayerScreen(
                         savePlace()
                     },
                     valueRange = 0f..durationMs.coerceAtLeast(1).toFloat(),
+                    colors = SliderDefaults.colors(
+                        thumbColor = House.Copper,
+                        activeTrackColor = House.Copper,
+                        inactiveTrackColor = Color(0x66FFFFFF),
+                    ),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Row(Modifier.fillMaxWidth()) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Text(
                         formatClock((scrubbing?.toLong() ?: positionMs) / 1000),
-                        color = Color.White,
+                        color = House.CopperBright,
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        "of ${formatClock(durationMs / 1000)}",
+                        color = Color(0xFFD9D4CB),
+                        style = MaterialTheme.typography.bodySmall,
                     )
                     Spacer(Modifier.weight(1f))
                     Text(
-                        "-${formatClock((durationMs - positionMs).coerceAtLeast(0) / 1000)}",
+                        "-${formatClock((durationMs - positionMs).coerceAtLeast(0) / 1000)} left",
                         color = Color.White,
+                        style = MaterialTheme.typography.labelLarge,
                     )
                 }
+            }
             }
         }
     }
 
     if (showMenu) {
         AlertDialog(
+            shape = RoundedCornerShape(House.DialogRadius),
+            containerColor = MaterialTheme.colorScheme.surface,
             onDismissRequest = { showMenu = false },
             title = { Text("Tracks and speed") },
             text = {
@@ -634,7 +723,7 @@ fun PlayerScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showMenu = false }) { Text("Done") }
+                PrimaryButton("Done", onClick = { showMenu = false })
             },
         )
     }

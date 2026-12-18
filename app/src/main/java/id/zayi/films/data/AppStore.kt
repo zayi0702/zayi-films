@@ -38,6 +38,12 @@ class AppStore(context: Context) {
                 home = api.json.decodeFromString<HomeResponse>(raw)
             }
         }
+        // Same for filters, so the pickers work offline.
+        local.cachedFilters()?.let { raw ->
+            runCatching {
+                filters = api.json.decodeFromString<FiltersResponse>(raw)
+            }
+        }
     }
 
     fun deviceName(): String =
@@ -75,14 +81,19 @@ class AppStore(context: Context) {
     fun signOut() {
         scope.launch { api.logout() }
         secrets.clearLogin()
+        local.clearCaches()
         loggedIn = false
         home = null
+        homeError = null
         filters = null
     }
 
     fun onSignedOut() {
         secrets.clearLogin()
+        local.clearCaches()
         loggedIn = false
+        home = null
+        filters = null
         notice = MSG_SIGNED_OUT
     }
 
@@ -104,10 +115,24 @@ class AppStore(context: Context) {
         }
     }
 
+    private var filtersLoading = false
+
+    /** Cache shows first. The server answer replaces it behind. */
     fun loadFilters() {
-        if (!loggedIn || filters != null) return
+        if (!loggedIn || filtersLoading) return
+        filtersLoading = true
         scope.launch {
-            runCatching { filters = api.filters() }
+            try {
+                val fresh = api.filters()
+                filters = fresh
+                local.cacheFilters(api.json.encodeToString(fresh))
+            } catch (e: ApiException) {
+                // Offline keeps the cached pickers. Only a dead
+                // sign-in ends the session, like refreshHome.
+                if (e.signedOut) onSignedOut()
+            } finally {
+                filtersLoading = false
+            }
         }
     }
 
@@ -121,12 +146,31 @@ class AppStore(context: Context) {
             )
         }
         local.updateDownload(filmId) { it.copy(positionSeconds = positionSeconds) }
+        // Home is right at once, also offline. The saved copy
+        // follows, so a cold start shows the same place.
+        home?.let { current ->
+            val next = current.withProgress(filmId, positionSeconds, finished)
+            home = next
+            local.cacheHome(api.json.encodeToString(next))
+        }
+        val at = System.currentTimeMillis()
         scope.launch {
             try {
                 api.progress(filmId, positionSeconds, finished)
+                // A queued older place must not land after this
+                // newer one and move the film back.
+                local.clearQueued(filmId, at)
+            } catch (e: ApiException) {
+                if (e.signedOut) onSignedOut()
+                else {
+                    local.queueProgress(
+                        QueuedProgress(filmId, positionSeconds, finished, at)
+                    )
+                    enqueueProgressSync(appContext)
+                }
             } catch (e: Exception) {
                 local.queueProgress(
-                    QueuedProgress(filmId, positionSeconds, finished, System.currentTimeMillis())
+                    QueuedProgress(filmId, positionSeconds, finished, at)
                 )
                 enqueueProgressSync(appContext)
             }

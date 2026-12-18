@@ -28,6 +28,7 @@ data class Settings(
     val showDuration: Boolean = true,
     val showProgressBar: Boolean = true,
     val floatingContinue: Boolean = true,
+    val reduceMotion: Boolean = false,
     val subtitleSize: SubtitleSize = SubtitleSize.MEDIUM,
     val subtitlesOn: Boolean = true,
     val pictureInPicture: Boolean = true,
@@ -57,6 +58,7 @@ class SettingsStore(context: Context) {
         showDuration = prefs.getBoolean("show_duration", true),
         showProgressBar = prefs.getBoolean("show_progress", true),
         floatingContinue = prefs.getBoolean("floating_continue", true),
+        reduceMotion = prefs.getBoolean("reduce_motion", false),
         subtitleSize = runCatching {
             SubtitleSize.valueOf(prefs.getString("subtitle_size", "MEDIUM") ?: "MEDIUM")
         }.getOrDefault(SubtitleSize.MEDIUM),
@@ -82,6 +84,7 @@ class SettingsStore(context: Context) {
             .putBoolean("show_duration", next.showDuration)
             .putBoolean("show_progress", next.showProgressBar)
             .putBoolean("floating_continue", next.floatingContinue)
+            .putBoolean("reduce_motion", next.reduceMotion)
             .putString("subtitle_size", next.subtitleSize.name)
             .putBoolean("subtitles_on", next.subtitlesOn)
             .putBoolean("pip", next.pictureInPicture)
@@ -169,4 +172,21 @@ class LocalStore(context: Context) {
     }
 
     fun cachedHome(): String? = prefs.getString("home_cache", null)
+
+    // --- filters cache: pickers work offline on a cold start ---
+    fun cacheFilters(raw: String) {
+        prefs.edit().putString("filters_cache", raw)
+            .putLong("filters_cache_at", System.currentTimeMillis()).apply()
+    }
+
+    fun cachedFilters(): String? = prefs.getString("filters_cache", null)
+
+    /** Sign-out drops the saved home and filters answers.
+     *  The next sign-in must not see the last viewer's rows. */
+    fun clearCaches() {
+        prefs.edit()
+            .remove("home_cache").remove("home_cache_at")
+            .remove("filters_cache").remove("filters_cache_at")
+            .apply()
+    }
 }

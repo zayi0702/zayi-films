@@ -1,5 +1,11 @@
 package id.zayi.films.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,6 +19,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -29,7 +37,17 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Business
+import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Sort
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shuffle
@@ -41,9 +59,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -59,6 +78,9 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -69,10 +91,22 @@ import id.zayi.films.data.ApiException
 import id.zayi.films.data.AppStore
 import id.zayi.films.data.FilmCard
 import id.zayi.films.data.FilterOption
+import id.zayi.films.data.mergeLibrary
+import id.zayi.films.data.typoMatches
 import id.zayi.films.data.advancedServerField
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+
+@Composable
+fun fieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedBorderColor = MaterialTheme.colorScheme.primary,
+    unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+    focusedContainerColor = MaterialTheme.colorScheme.surface,
+    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+    focusedLabelColor = MaterialTheme.colorScheme.primary,
+    cursorColor = MaterialTheme.colorScheme.primary,
+)
 
 // ---------------------------------------------------------------- login
 
@@ -119,20 +153,37 @@ fun LoginScreen(store: AppStore) {
             .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Spacer(Modifier.height(48.dp))
+        Spacer(Modifier.height(40.dp))
+        BrandMark(64.dp)
+        Spacer(Modifier.height(16.dp))
         Text("Zayi Films", style = MaterialTheme.typography.headlineLarge)
         Spacer(Modifier.height(8.dp))
         Text(
-            "Sign in with the same ID and password as the sites.",
+            "Your cinema shelf. Sign in with the same ID and password as the sites.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
-        Spacer(Modifier.height(32.dp))
-        Column(Modifier.fillMaxWidth().width(420.dp)) {
+        Spacer(Modifier.height(28.dp))
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .width(420.dp)
+                .shadow(6.dp, RoundedCornerShape(16.dp), clip = false)
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .border(
+                    1.dp, MaterialTheme.colorScheme.outlineVariant,
+                    RoundedCornerShape(16.dp),
+                )
+                .padding(20.dp)
+        ) {
             OutlinedTextField(
                 value = username,
                 onValueChange = { username = it },
                 label = { Text("ID") },
                 singleLine = true,
+                shape = RoundedCornerShape(House.ButtonRadius),
+                colors = fieldColors(),
                 modifier = Modifier.fillMaxWidth(),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
             )
@@ -142,6 +193,8 @@ fun LoginScreen(store: AppStore) {
                 onValueChange = { password = it },
                 label = { Text("Password") },
                 singleLine = true,
+                shape = RoundedCornerShape(House.ButtonRadius),
+                colors = fieldColors(),
                 modifier = Modifier.fillMaxWidth(),
                 visualTransformation = if (showPassword) {
                     VisualTransformation.None
@@ -158,6 +211,7 @@ fun LoginScreen(store: AppStore) {
                         Icon(
                             if (showPassword) Icons.Filled.VisibilityOff
                             else Icons.Filled.Visibility,
+                            tint = MaterialTheme.colorScheme.primary,
                             contentDescription = if (showPassword) {
                                 "Hide password"
                             } else {
@@ -174,6 +228,7 @@ fun LoginScreen(store: AppStore) {
             Spacer(Modifier.height(20.dp))
             PrimaryButton(
                 text = if (busy) "Signing in" else "Sign in",
+                loading = busy,
                 onClick = { signIn() },
                 enabled = !busy && (token.isNotBlank() ||
                     (username.isNotBlank() && password.isNotBlank())),
@@ -199,6 +254,8 @@ fun LoginScreen(store: AppStore) {
                     onValueChange = { server = it },
                     label = { Text("Server address") },
                     singleLine = true,
+                shape = RoundedCornerShape(House.ButtonRadius),
+                colors = fieldColors(),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(12.dp))
@@ -207,6 +264,8 @@ fun LoginScreen(store: AppStore) {
                     onValueChange = { token = it },
                     label = { Text("Device token") },
                     singleLine = true,
+                shape = RoundedCornerShape(House.ButtonRadius),
+                colors = fieldColors(),
                     modifier = Modifier.fillMaxWidth(),
                     visualTransformation = PasswordVisualTransformation(),
                 )
@@ -233,17 +292,18 @@ fun SearchField(
         value = value,
         onValueChange = onValueChange,
         placeholder = { Text(placeholder) },
-        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
         trailingIcon = {
             if (value.isNotEmpty()) {
                 IconButton(onClick = { onValueChange("") }) {
-                    Icon(Icons.Filled.Close, contentDescription = "Clear search")
+                    Icon(Icons.Filled.Close, contentDescription = "Clear search", tint = MaterialTheme.colorScheme.primary)
                 }
             }
         },
         singleLine = true,
+                shape = RoundedCornerShape(House.ButtonRadius),
+                colors = fieldColors(),
         modifier = modifier,
-        shape = RoundedCornerShape(House.Radius),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
     )
 }
@@ -328,13 +388,24 @@ fun HomeScreen(
                 ) {
                     item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
                         Column(Modifier.padding(16.dp)) {
-                            Text("Films", style = MaterialTheme.typography.headlineMedium)
-                            Text(
-                                "${home.total} films",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                            Spacer(Modifier.height(12.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                BrandMark(46.dp)
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        "Zayi Films",
+                                        style = MaterialTheme.typography.headlineMedium,
+                                    )
+                                    Text(
+                                        "Pick up a film, or find the next one.",
+                                        color = MaterialTheme.colorScheme
+                                            .onSurfaceVariant,
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                }
+                                FactPill("${home.total} films", strong = true)
+                            }
+                            Spacer(Modifier.height(16.dp))
                             SearchField(
                                 value = search,
                                 onValueChange = { search = it },
@@ -344,22 +415,38 @@ fun HomeScreen(
                                 Spacer(Modifier.height(10.dp))
                                 PrimaryButton(
                                     "Search for \"$search\"",
+                                    icon = Icons.Filled.Search,
                                     onClick = { onSearch(search) },
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                             }
                         }
                     }
+                    if (home.continueRow.isNotEmpty()) {
+                        item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                            ContinueHero(
+                                film = home.continueRow.first(),
+                                store = store,
+                                onPlay = { onPlayFilm(home.continueRow.first()) },
+                                onOpen = { onOpenFilm(home.continueRow.first()) },
+                            )
+                        }
+                    }
                     item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
                         FilmRow(
-                            title = "Continue Watching",
+                            title = if (home.continueRow.size > 1) {
+                                "More in Progress"
+                            } else {
+                                "Continue Watching"
+                            },
                             note = "Pick up where you left off",
-                            films = home.continueRow,
+                            films = home.continueRow.drop(1),
                             store = store,
                             emptyText = "No films in progress. " +
                                 "Start a film and it will show here.",
                             onClick = onPlayFilm,
                             onLongClick = onOpenFilm,
+                            hideWhenEmpty = home.continueRow.isNotEmpty(),
                         )
                     }
                     item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
@@ -449,6 +536,129 @@ fun HomeScreen(
 }
 
 @Composable
+fun ContinueHero(
+    film: FilmCard,
+    store: AppStore,
+    onPlay: () -> Unit,
+    onOpen: () -> Unit,
+) {
+    val shape = RoundedCornerShape(16.dp)
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .height(228.dp)
+            .shadow(10.dp, shape, clip = false)
+            .clip(shape)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
+    ) {
+        PosterImage(
+            coverUrl = store.api.coverUrl(film.id, 720),
+            authHeader = store.api.authHeader(),
+            title = film.title,
+            hasCover = film.has_cover,
+            modifier = Modifier.fillMaxSize(),
+        )
+        // Scrim purpose: white words stay readable over any poster.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color.Transparent, Color(0xF014161A))
+                    )
+                )
+        )
+        Column(
+            Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .padding(16.dp)
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FactPill("Continue watching", Icons.Filled.PlayArrow, strong = true)
+                if (film.remainingSeconds > 0) {
+                    FactPill("${formatDuration(film.remainingSeconds)} left")
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                film.title,
+                style = MaterialTheme.typography.headlineSmall,
+                color = Color.White,
+                maxLines = 2,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            )
+            if (film.progress_percent > 0) {
+                Spacer(Modifier.height(10.dp))
+                Box(
+                    Modifier.fillMaxWidth().height(5.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(Color(0x66FFFFFF))
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth(
+                                (film.progress_percent / 100.0).toFloat()
+                                    .coerceIn(0f, 1f)
+                            )
+                            .height(5.dp)
+                            .background(House.Copper)
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PrimaryButton(
+                    text = if (film.position_seconds > 5) {
+                        "Resume at ${formatClock(film.position_seconds)}"
+                    } else {
+                        "Play"
+                    },
+                    icon = Icons.Filled.PlayArrow,
+                    onClick = onPlay,
+                    modifier = Modifier.weight(1f),
+                )
+                BorderedButton("Details", onClick = onOpen)
+            }
+        }
+    }
+    Spacer(Modifier.height(6.dp))
+}
+
+@Composable
+private fun RowArrow(
+    visible: Boolean,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    description: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val reduceMotion = LocalReduceMotion.current
+    AnimatedVisibility(
+        visible = visible,
+        enter = if (reduceMotion) EnterTransition.None else fadeIn(tween(200)),
+        exit = if (reduceMotion) ExitTransition.None else fadeOut(tween(160)),
+        modifier = modifier,
+    ) {
+        IconDiscButton(
+            icon = icon,
+            description = description,
+            onClick = onClick,
+            size = 52.dp,
+            container = Color(0xE61C1F25),
+            content = Color.White,
+            borderColor = House.Copper,
+        )
+    }
+}
+
+/**
+ * Netflix-style row: big arrows at both ends, vertically centred
+ * on the posters. One press moves one page. An arrow hides when
+ * the row cannot move that way.
+ */
+@Composable
 fun FilmRow(
     title: String,
     note: String,
@@ -458,33 +668,72 @@ fun FilmRow(
     onClick: (FilmCard) -> Unit,
     onLongClick: (FilmCard) -> Unit,
     action: (@Composable () -> Unit)? = null,
+    hideWhenEmpty: Boolean = false,
 ) {
     val settings by store.settingsStore.settings.collectAsState()
+    val reduceMotion = LocalReduceMotion.current
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val canBack by remember { derivedStateOf { listState.canScrollBackward } }
+    val canForward by remember { derivedStateOf { listState.canScrollForward } }
+
+    fun page(forward: Boolean) {
+        val visible = listState.layoutInfo.visibleItemsInfo.size.coerceAtLeast(1)
+        val first = listState.firstVisibleItemIndex
+        val target = if (forward) {
+            (first + visible).coerceAtMost((films.size - 1).coerceAtLeast(0))
+        } else {
+            (first - visible).coerceAtLeast(0)
+        }
+        scope.launch {
+            if (reduceMotion) listState.scrollToItem(target)
+            else listState.animateScrollToItem(target)
+        }
+    }
+
+    if (films.isEmpty() && hideWhenEmpty) return
     Column(Modifier.padding(vertical = 10.dp)) {
         SectionTitle(title, note, action)
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
         if (films.isEmpty()) {
-            Text(
-                emptyText,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
+            Box(Modifier.padding(horizontal = 16.dp)) {
+                EmptyState(emptyText)
+            }
         } else {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                items(films, key = { it.id }) { film ->
-                    FilmCardView(
-                        film = film,
-                        coverUrl = store.api.coverUrl(film.id),
-                        authHeader = store.api.authHeader(),
-                        settings = settings,
-                        modifier = Modifier.width(settings.coverSize.widthDp.dp),
-                        onClick = { onClick(film) },
-                        onLongClick = { onLongClick(film) },
-                    )
+            Box(Modifier.fillMaxWidth()) {
+                LazyRow(
+                    state = listState,
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    items(films, key = { it.id }) { film ->
+                        FilmCardView(
+                            film = film,
+                            coverUrl = store.api.coverUrl(film.id),
+                            authHeader = store.api.authHeader(),
+                            settings = settings,
+                            modifier = Modifier.width(settings.coverSize.widthDp.dp),
+                            onClick = { onClick(film) },
+                            onLongClick = { onLongClick(film) },
+                        )
+                    }
                 }
+                RowArrow(
+                    visible = canBack,
+                    icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                    description = "Show previous $title",
+                    onClick = { page(forward = false) },
+                    modifier = Modifier.align(Alignment.CenterStart)
+                        .offset(y = (-36).dp).padding(start = 6.dp),
+                )
+                RowArrow(
+                    visible = canForward,
+                    icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    description = "Show more $title",
+                    onClick = { page(forward = true) },
+                    modifier = Modifier.align(Alignment.CenterEnd)
+                        .offset(y = (-36).dp).padding(end = 6.dp),
+                )
             }
         }
     }
@@ -547,46 +796,47 @@ fun AllFilmsScreen(
                         "Sort: ${SORT_OPTIONS.firstOrNull { it.first == filters.sort }?.second ?: "A to Z"}",
                         onClick = { picker = "sort" },
                         selected = filters.sort != "az",
+                        icon = Icons.Filled.Sort,
                     )
                 }
                 item {
                     ActionChip(
                         if (filters.actor.isBlank()) "Actor" else "Actor: ${filters.actor}",
                         onClick = { picker = "actor" },
-                        selected = filters.actor.isNotBlank(),
+                        selected = filters.actor.isNotBlank(), icon = Icons.Filled.Person,
                     )
                 }
                 item {
                     ActionChip(
                         if (filters.genre.isBlank()) "Genre" else "Genre: ${filters.genre}",
                         onClick = { picker = "genre" },
-                        selected = filters.genre.isNotBlank(),
+                        selected = filters.genre.isNotBlank(), icon = Icons.Filled.Category,
                     )
                 }
                 item {
                     ActionChip(
                         if (filters.country.isBlank()) "Country" else "Country: ${filters.country}",
                         onClick = { picker = "country" },
-                        selected = filters.country.isNotBlank(),
+                        selected = filters.country.isNotBlank(), icon = Icons.Filled.Public,
                     )
                 }
                 item {
                     ActionChip(
                         if (filters.studio.isBlank()) "Studio" else "Studio: ${filters.studio}",
                         onClick = { picker = "studio" },
-                        selected = filters.studio.isNotBlank(),
+                        selected = filters.studio.isNotBlank(), icon = Icons.Filled.Business,
                     )
                 }
                 item {
                     ActionChip(
                         if (filters.year.isBlank()) "Year" else "Year: ${filters.year}",
                         onClick = { picker = "year" },
-                        selected = filters.year.isNotBlank(),
+                        selected = filters.year.isNotBlank(), icon = Icons.Filled.DateRange,
                     )
                 }
                 if (filters.activeCount > 0 || filters.query.isNotBlank()) {
                     item {
-                        ActionChip("Clear all", onClick = { filters = FilmFilters() })
+                        ActionChip("Clear all", onClick = { filters = FilmFilters() }, icon = Icons.Filled.Close)
                     }
                 }
             }
@@ -677,12 +927,19 @@ fun OptionPicker(
 ) {
     var search by remember { mutableStateOf("") }
     val shown = remember(options, search) {
-        if (search.isBlank()) options
-        else options.filter { it.name.contains(search, ignoreCase = true) }
+        if (search.isBlank()) {
+            options
+        } else {
+            // Exact first; typo retry only on zero hits.
+            val exact = options.filter { it.name.contains(search, ignoreCase = true) }
+            exact.ifEmpty { options.filter { typoMatches(search, it.name) } }
+        }
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
+        shape = RoundedCornerShape(House.DialogRadius),
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = { Text(title, style = MaterialTheme.typography.titleLarge) },
         text = {
             Column {
                 if (options.size > 12) {
@@ -718,7 +975,7 @@ fun OptionPicker(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Close") }
+            BorderedButton("Close", onClick = onDismiss, icon = Icons.Filled.Close)
         },
     )
 }
@@ -739,6 +996,7 @@ private fun PickerRow(label: String, selected: Boolean, onClick: () -> Unit) {
                 else MaterialTheme.colorScheme.outlineVariant,
                 RoundedCornerShape(House.Radius),
             )
+            .heightIn(min = 56.dp)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -751,10 +1009,10 @@ private fun PickerRow(label: String, selected: Boolean, onClick: () -> Unit) {
         )
         if (selected) {
             Icon(
-                Icons.Filled.Refresh,
-                contentDescription = null,
+                Icons.Filled.CheckCircle,
+                contentDescription = "Selected",
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(0.dp),
+                modifier = Modifier.size(24.dp),
             )
         }
     }
@@ -854,7 +1112,8 @@ fun AllFilmsGrid(
                 load(1, replace = true)
             }
             films.isEmpty() && !loading -> EmptyState(
-                "No films found. Clear the search or filters and try again."
+                "Clear the search or filters and try again.",
+                title = "No films found",
             )
             else -> {
                 LazyVerticalGrid(
@@ -893,6 +1152,207 @@ fun AllFilmsGrid(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(16.dp),
                             )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+
+// ---------------------------------------------------------------- library
+
+/**
+ * Library, like Zayi Reader: films finished watched plus films
+ * downloaded on this device. All Films stays the full catalogue.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LibraryScreen(
+    store: AppStore,
+    onOpenFilm: (FilmCard) -> Unit,
+) {
+    val settings by store.settingsStore.settings.collectAsState()
+    val downloads by store.local.downloads.collectAsState()
+    var finished by remember { mutableStateOf<List<FilmCard>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var search by remember { mutableStateOf("") }
+    var part by remember { mutableStateOf("all") }
+    var reloadSeed by remember { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
+
+    fun load() {
+        loading = true
+        scope.launch {
+            try {
+                val all = mutableListOf<FilmCard>()
+                var page = 1
+                while (true) {
+                    // No watched filter on the server yet: read the
+                    // catalogue pages and keep finished films here.
+                    val result = store.api.films(page = page, perPage = 120)
+                    all += result.items.filter { it.watched }
+                    if (page >= result.pages) break
+                    page++
+                }
+                finished = all
+                error = null
+            } catch (e: ApiException) {
+                if (e.signedOut) store.onSignedOut() else error = e.message
+            } catch (e: Exception) {
+                error = "Finished films did not load. Downloaded films still show."
+            } finally {
+                loading = false
+            }
+        }
+    }
+    LaunchedEffect(reloadSeed) { load() }
+
+    val entries = remember(finished, downloads) {
+        mergeLibrary(finished, downloads)
+    }
+    val inPart = entries.filter { entry ->
+        part == "all" ||
+            (part == "finished" && entry.finished) ||
+            (part == "downloaded" && entry.downloaded)
+    }
+    val shown = if (search.isBlank()) {
+        inPart
+    } else {
+        // Exact first; typo retry only on zero hits, so a
+        // mistyped title still finds the film in Library.
+        val exact = inPart.filter { entry ->
+            entry.film.title.contains(search, ignoreCase = true) ||
+                entry.film.tagLine.contains(search, ignoreCase = true)
+        }
+        exact.ifEmpty {
+            inPart.filter { entry ->
+                typoMatches(search, entry.film.title + " " + entry.film.tagLine)
+            }
+        }
+    }
+
+    PullToRefreshBox(
+        isRefreshing = loading && entries.isNotEmpty(),
+        onRefresh = { reloadSeed++ },
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        Column(Modifier.fillMaxSize()) {
+            Column(Modifier.padding(16.dp)) {
+                Text("Library", style = MaterialTheme.typography.headlineMedium)
+                Text(
+                    "Finished watched and downloaded films",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Spacer(Modifier.height(12.dp))
+                SearchField(
+                    value = search,
+                    onValueChange = { search = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = "Search your library",
+                )
+                Spacer(Modifier.height(10.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item {
+                        ActionChip(
+                            "All (${entries.size})",
+                            onClick = { part = "all" },
+                            selected = part == "all",
+                        )
+                    }
+                    item {
+                        ActionChip(
+                            "Finished (${entries.count { it.finished }})",
+                            onClick = { part = "finished" },
+                            selected = part == "finished",
+                        )
+                    }
+                    item {
+                        ActionChip(
+                            "Downloads (${entries.count { it.downloaded }})",
+                            onClick = { part = "downloaded" },
+                            selected = part == "downloaded",
+                        )
+                    }
+                }
+                if (error != null && entries.isNotEmpty()) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        error.orEmpty(),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+            when {
+                loading && entries.isEmpty() -> LoadingState("Loading library")
+                error != null && entries.isEmpty() -> ErrorState(error.orEmpty()) {
+                    reloadSeed++
+                }
+                shown.isEmpty() -> EmptyState(
+                    if (entries.isEmpty()) {
+                        "Finish a film or download one, and it will show here."
+                    } else {
+                        "Clear the search and try again."
+                    },
+                    title = if (entries.isEmpty()) "Your library is empty"
+                    else "No films match",
+                    actionLabel = if (search.isNotBlank()) "Clear search" else null,
+                    onAction = if (search.isNotBlank()) {
+                        { search = "" }
+                    } else {
+                        null
+                    },
+                )
+                else -> LazyVerticalGrid(
+                    columns = GridCells.Adaptive(settings.coverSize.widthDp.dp),
+                    contentPadding = PaddingValues(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    items(shown, key = { it.film.id }) { entry ->
+                        Column {
+                            FilmCardView(
+                                film = entry.film,
+                                coverUrl = store.api.coverUrl(entry.film.id),
+                                authHeader = store.api.authHeader(),
+                                settings = settings,
+                                downloaded = entry.download?.state == "done",
+                                onClick = { onOpenFilm(entry.film) },
+                            )
+                            entry.download?.let { record ->
+                                if (record.state != "done") {
+                                    Spacer(Modifier.height(6.dp))
+                                    LinearProgressIndicator(
+                                        progress = {
+                                            downloadPercent(record) / 100f
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                            .height(6.dp)
+                                            .clip(RoundedCornerShape(3.dp)),
+                                        color = MaterialTheme.colorScheme.primary,
+                                        trackColor = MaterialTheme.colorScheme
+                                            .surfaceVariant,
+                                    )
+                                    Spacer(Modifier.height(4.dp))
+                                }
+                                Text(
+                                    when (record.state) {
+                                        "done" -> "Ready offline"
+                                        "downloading" ->
+                                            "Downloading ${downloadPercent(record)}%"
+                                        "paused" -> "Paused at ${downloadPercent(record)}%"
+                                        "waiting" -> "Download waiting"
+                                        else -> "Download did not finish"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
                         }
                     }
                 }

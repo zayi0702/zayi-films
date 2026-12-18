@@ -1,6 +1,9 @@
 package id.zayi.films
 
+import id.zayi.films.data.DownloadRecord
 import id.zayi.films.data.FilmCard
+import id.zayi.films.data.mergeLibrary
+import id.zayi.films.data.typoMatches
 import id.zayi.films.data.advancedServerField
 import id.zayi.films.data.cleanServerInput
 import id.zayi.films.data.isNewerVersion
@@ -61,6 +64,25 @@ class CoreLogicTest {
         assertEquals("1.4 GB", formatBytes(1434L * 1024 * 1024))
     }
 
+    @Test fun libraryMerge() {
+        val finished = listOf(
+            FilmCard(id = "a", title = "Alpha", watched = true),
+            FilmCard(id = "b", title = "Beta", watched = true),
+        )
+        val downloads = listOf(
+            DownloadRecord("b", "Beta", state = "done"),
+            DownloadRecord("c", "Gamma", state = "done"),
+            DownloadRecord("d", "Delta", state = "downloading"),
+        )
+        val entries = mergeLibrary(finished, downloads)
+        assertEquals(listOf("Alpha", "Beta", "Delta", "Gamma"), entries.map { it.film.title })
+        assertTrue(entries[1].finished && entries[1].downloaded)
+        // In-progress downloads show in Library too: no Downloads tab.
+        assertTrue(entries[2].downloaded && !entries[2].finished)
+        assertEquals("downloading", entries[2].download?.state)
+        assertTrue(entries[3].downloaded && !entries[3].finished)
+    }
+
     @Test fun cardFacts() {
         val card = FilmCard(
             title = "Test",
@@ -72,5 +94,57 @@ class CoreLogicTest {
         )
         assertEquals(3000, card.remainingSeconds)
         assertEquals("Ann Lee · Drama, Comedy · Korea", card.tagLine)
+    }
+
+    @Test fun homeProgressPatch() {
+        val home = id.zayi.films.data.HomeResponse(
+            total = 2,
+            rows = mapOf(
+                "continue" to listOf(
+                    FilmCard(id = "a", title = "Alpha", duration_seconds = 3600,
+                        position_seconds = 60),
+                    FilmCard(id = "b", title = "Beta", duration_seconds = 3600,
+                        position_seconds = 120),
+                ),
+                "recent" to listOf(
+                    FilmCard(id = "b", title = "Beta", duration_seconds = 3600),
+                ),
+            ),
+        )
+        val moved = home.withProgress("b", 1800, finished = false)
+        assertEquals("b", moved.continueRow.first().id)
+        assertEquals(1800, moved.continueRow.first().position_seconds)
+        assertEquals(50.0, moved.continueRow.first().progress_percent, 0.001)
+        assertEquals(1800, moved.recent.first().position_seconds)
+        val done = moved.withProgress("b", 0, finished = true)
+        assertEquals(listOf("a"), done.continueRow.map { it.id })
+        assertTrue(done.recent.first().watched)
+    }
+
+    @Test fun filtersCacheRoundTrip() {
+        // The offline cache stores the filters answer as JSON text
+        // and reads it back on a cold start. It must survive whole.
+        val json = kotlinx.serialization.json.Json {
+            ignoreUnknownKeys = true; isLenient = true
+        }
+        val fresh = id.zayi.films.data.FiltersResponse(
+            actors = listOf(id.zayi.films.data.FilterOption("Ann Lee", 3)),
+            genres = listOf(id.zayi.films.data.FilterOption("Drama", 9)),
+            years = listOf(2024, 2023),
+            total = 42,
+        )
+        val raw = json.encodeToString(
+            id.zayi.films.data.FiltersResponse.serializer(), fresh)
+        val back = json.decodeFromString(
+            id.zayi.films.data.FiltersResponse.serializer(), raw)
+        assertEquals(fresh, back)
+    }
+
+    @Test
+    fun typoSearchFindsMistypedTitle() {
+        assertTrue(typoMatches("severanse", "Severance"))
+        assertTrue(typoMatches("haeds", "Hades"))
+        assertFalse(typoMatches("zzzzville", "Severance"))
+        assertFalse(typoMatches("abc", "abd"))
     }
 }

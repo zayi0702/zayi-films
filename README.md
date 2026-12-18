@@ -35,7 +35,10 @@ Full brief: fuill-vault Projects/zayi-films-design-20261207.md.
   smaller server copy, picture in picture, turn screen.
   The place saves as it plays and syncs to the server, so the
   site and Jellyfin agree. A finished film marks watched.
-- Downloads for offline, with pause and resume. A download
+- Tabs: Home, All Films, Library, Settings. Library holds
+  finished watched films and downloads in every state.
+- Downloads for offline, with pause and resume. Manage a
+  download from the film page: pause, resume, delete. A download
   resumes after a dropped connection. Wi-Fi only is a toggle.
   Downloaded films play offline. The place still saves and
   syncs when the connection returns.

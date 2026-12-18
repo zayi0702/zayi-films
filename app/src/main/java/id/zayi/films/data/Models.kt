@@ -83,6 +83,34 @@ data class HomeResponse(val total: Int = 0, val rows: Map<String, List<FilmCard>
     val recommended: List<FilmCard> get() = rows["recommended"].orEmpty()
     val random: List<FilmCard> get() = rows["random"].orEmpty()
     val recent: List<FilmCard> get() = rows["recent"].orEmpty()
+
+    /**
+     * Apply a just-saved place to the cards already on screen.
+     * Continue Watching is then right at once, also offline,
+     * before the next server answer. A finished film leaves
+     * Continue Watching. Other rows keep the film, marked.
+     */
+    fun withProgress(filmId: String, positionSeconds: Long, finished: Boolean): HomeResponse {
+        fun patch(card: FilmCard): FilmCard {
+            if (card.id != filmId) return card
+            val pos = if (finished) 0 else positionSeconds
+            val pct = if (finished || card.duration_seconds <= 0) 0.0
+                else (pos * 100.0 / card.duration_seconds).coerceIn(0.0, 100.0)
+            return card.copy(
+                position_seconds = pos,
+                progress_percent = pct,
+                watched = finished || card.watched,
+            )
+        }
+        val next = rows.mapValues { (name, cards) ->
+            val patched = cards.map(::patch)
+            if (name == "continue") {
+                if (finished) patched.filter { it.id != filmId }
+                else patched.sortedByDescending { it.id == filmId }
+            } else patched
+        }
+        return copy(rows = next)
+    }
 }
 
 @Serializable
@@ -136,3 +164,49 @@ data class QueuedProgress(
     val finished: Boolean,
     val at: Long,
 )
+
+/** One Library entry: a finished film, a downloaded film, or both. */
+data class LibraryEntry(
+    val film: FilmCard,
+    val finished: Boolean,
+    val downloaded: Boolean,
+    /** The download record, any state, when one exists. */
+    val download: DownloadRecord? = null,
+)
+
+/**
+ * Library = finished watched + downloads, one entry per film.
+ * Downloads in every state show here; there is no Downloads tab.
+ * A film in both sets shows once, with both marks.
+ */
+fun mergeLibrary(
+    finished: List<FilmCard>,
+    downloads: List<DownloadRecord>,
+): List<LibraryEntry> {
+    val byId = downloads.associateBy { it.filmId }
+    val entries = finished.map {
+        LibraryEntry(
+            it.copy(watched = true), finished = true,
+            downloaded = it.id in byId, download = byId[it.id],
+        )
+    }.toMutableList()
+    val seen = finished.map { it.id }.toSet()
+    for (record in downloads) {
+        if (record.filmId in seen) continue
+        entries += LibraryEntry(
+            film = FilmCard(
+                id = record.filmId,
+                title = record.title,
+                year = record.year,
+                duration_seconds = record.durationSeconds,
+                size_bytes = record.totalBytes,
+                position_seconds = record.positionSeconds,
+                has_cover = true,
+            ),
+            finished = false,
+            downloaded = true,
+            download = record,
+        )
+    }
+    return entries.sortedBy { it.film.title.lowercase() }
+}

@@ -202,6 +202,10 @@ class ProgressSyncWorker(context: Context, params: WorkerParameters) :
             try {
                 api.progress(item.filmId, item.positionSeconds, item.finished)
                 local.clearQueued(item.filmId, item.at)
+            } catch (e: ApiException) {
+                // A dead sign-in never heals by retry. Drop it.
+                if (e.signedOut) local.clearQueued(item.filmId, item.at)
+                else allOk = false
             } catch (e: Exception) {
                 allOk = false
             }
@@ -219,6 +223,6 @@ fun enqueueProgressSync(context: Context) {
         .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
         .build()
     WorkManager.getInstance(context).enqueueUniqueWork(
-        "progress-sync", ExistingWorkPolicy.KEEP, request
+        "progress-sync", ExistingWorkPolicy.APPEND_OR_REPLACE, request
     )
 }

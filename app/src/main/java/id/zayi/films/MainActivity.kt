@@ -6,24 +6,29 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,28 +46,57 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import id.zayi.films.data.AppStore
-import id.zayi.films.data.DownloadRecord
 import id.zayi.films.data.FilmCard
 import id.zayi.films.data.FilmDetail
 import id.zayi.films.data.updateBadgeVersion
+import androidx.media3.common.util.UnstableApi
 import id.zayi.films.player.PlayerScreen
 import id.zayi.films.player.PlayerSession
 import id.zayi.films.ui.AllFilmsScreen
 import id.zayi.films.ui.ContinueFloatingButton
 import id.zayi.films.ui.DetailScreen
-import id.zayi.films.ui.DownloadsScreen
 import id.zayi.films.ui.HomeScreen
+import id.zayi.films.ui.LibraryScreen
+import id.zayi.films.ui.House
+import id.zayi.films.ui.LocalReduceMotion
 import id.zayi.films.ui.LoginScreen
 import id.zayi.films.ui.SettingsScreen
 import id.zayi.films.ui.UpdateDialog
 import id.zayi.films.ui.ZayiFilmsTheme
+import coil.ImageLoader
+import coil.ImageLoaderFactory
+import coil.disk.DiskCache
+import coil.memory.MemoryCache
 import kotlinx.coroutines.launch
 import java.io.File
 
-class ZayiApp : Application()
+class ZayiApp : Application(), ImageLoaderFactory {
+    /**
+     * Posters: keep them on the phone. The image answer sends
+     * no cache time, so cache headers are not obeyed here.
+     * Without this, posters load again on every cold start
+     * and never show offline. 200 MB holds the full shelf
+     * at card size. Sign-out does not clear posters: they
+     * carry no viewer facts, only film covers.
+     */
+    override fun newImageLoader(): ImageLoader =
+        ImageLoader.Builder(this)
+            .memoryCache {
+                MemoryCache.Builder(this).maxSizePercent(0.25).build()
+            }
+            .diskCache {
+                DiskCache.Builder()
+                    .directory(cacheDir.resolve("image_cache"))
+                    .maxSizeBytes(200L * 1024 * 1024)
+                    .build()
+            }
+            .respectCacheHeaders(false)
+            .crossfade(false)
+            .build()
+}
 
 private enum class Tab(val label: String) {
-    HOME("Home"), ALL("All Films"), DOWNLOADS("Downloads"), SETTINGS("Settings")
+    HOME("Home"), ALL("All Films"), LIBRARY("Library"), SETTINGS("Settings")
 }
 
 private sealed interface Destination {
@@ -85,9 +119,20 @@ class MainActivity : ComponentActivity() {
         setContent {
             val settings by store.settingsStore.settings.collectAsState()
             ZayiFilmsTheme(light = settings.lightTheme) {
-                FilmsRoot(store)
+                androidx.compose.runtime.CompositionLocalProvider(
+                    LocalReduceMotion provides settings.reduceMotion
+                ) {
+                    FilmsRoot(store)
+                }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // A place queued offline syncs when the viewer returns,
+        // not only on a cold start.
+        if (::store.isInitialized) store.flushProgressQueue()
     }
 
     override fun onPictureInPictureModeChanged(
@@ -104,6 +149,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@UnstableApi
 @Composable
 private fun FilmsRoot(store: AppStore) {
     val settings by store.settingsStore.settings.collectAsState()
@@ -123,7 +169,17 @@ private fun FilmsRoot(store: AppStore) {
     }
 
     if (!store.loggedIn) {
-        Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { padding ->
+        Scaffold(snackbarHost = {
+                SnackbarHost(snackbar) { data ->
+                    Snackbar(
+                        snackbarData = data,
+                        containerColor = MaterialTheme.colorScheme
+                            .surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        shape = RoundedCornerShape(House.ButtonRadius),
+                    )
+                }
+            }) { padding ->
             Box(Modifier.fillMaxSize().padding(padding)) {
                 LoginScreen(store)
             }
@@ -189,26 +245,70 @@ private fun FilmsRoot(store: AppStore) {
         current == null
 
     Scaffold(
-        snackbarHost = { SnackbarHost(snackbar) },
+        snackbarHost = {
+                SnackbarHost(snackbar) { data ->
+                    Snackbar(
+                        snackbarData = data,
+                        containerColor = MaterialTheme.colorScheme
+                            .surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        shape = RoundedCornerShape(House.ButtonRadius),
+                    )
+                }
+            },
         bottomBar = {
-            NavigationBar {
+            NavigationBar(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                tonalElevation = 8.dp,
+                modifier = Modifier.border(
+                    width = 1.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                ),
+            ) {
                 NavigationBarItem(
                     selected = tab == Tab.HOME && current == null,
                     onClick = { tab = Tab.HOME; destination = null },
                     icon = { Icon(Icons.Filled.Home, contentDescription = null) },
                     label = { Text(Tab.HOME.label) },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = MaterialTheme.colorScheme.onPrimary,
+                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                        indicatorColor = MaterialTheme.colorScheme.primary,
+                        unselectedIconColor =
+                            MaterialTheme.colorScheme.onSurfaceVariant,
+                        unselectedTextColor =
+                            MaterialTheme.colorScheme.onSurfaceVariant,
+                    ),
                 )
                 NavigationBarItem(
                     selected = tab == Tab.ALL && current == null,
                     onClick = { tab = Tab.ALL; destination = null },
                     icon = { Icon(Icons.Filled.Movie, contentDescription = null) },
                     label = { Text(Tab.ALL.label) },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = MaterialTheme.colorScheme.onPrimary,
+                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                        indicatorColor = MaterialTheme.colorScheme.primary,
+                        unselectedIconColor =
+                            MaterialTheme.colorScheme.onSurfaceVariant,
+                        unselectedTextColor =
+                            MaterialTheme.colorScheme.onSurfaceVariant,
+                    ),
                 )
                 NavigationBarItem(
-                    selected = tab == Tab.DOWNLOADS && current == null,
-                    onClick = { tab = Tab.DOWNLOADS; destination = null },
-                    icon = { Icon(Icons.Filled.Download, contentDescription = null) },
-                    label = { Text(Tab.DOWNLOADS.label) },
+                    selected = tab == Tab.LIBRARY && current == null,
+                    onClick = { tab = Tab.LIBRARY; destination = null },
+                    icon = { Icon(Icons.Filled.VideoLibrary, contentDescription = null) },
+                    label = { Text(Tab.LIBRARY.label) },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = MaterialTheme.colorScheme.onPrimary,
+                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                        indicatorColor = MaterialTheme.colorScheme.primary,
+                        unselectedIconColor =
+                            MaterialTheme.colorScheme.onSurfaceVariant,
+                        unselectedTextColor =
+                            MaterialTheme.colorScheme.onSurfaceVariant,
+                    ),
                 )
                 NavigationBarItem(
                     selected = tab == Tab.SETTINGS && current == null,
@@ -229,6 +329,15 @@ private fun FilmsRoot(store: AppStore) {
                         }
                     },
                     label = { Text(Tab.SETTINGS.label) },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = MaterialTheme.colorScheme.onPrimary,
+                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                        indicatorColor = MaterialTheme.colorScheme.primary,
+                        unselectedIconColor =
+                            MaterialTheme.colorScheme.onSurfaceVariant,
+                        unselectedTextColor =
+                            MaterialTheme.colorScheme.onSurfaceVariant,
+                    ),
                 )
             }
         },
@@ -258,24 +367,8 @@ private fun FilmsRoot(store: AppStore) {
                         onOpenFilm = { openFilm(it) },
                     )
                 }
-                tab == Tab.DOWNLOADS -> DownloadsScreen(
+                tab == Tab.LIBRARY -> LibraryScreen(
                     store = store,
-                    onPlayDownload = { record: DownloadRecord ->
-                        val film = FilmDetail(
-                            id = record.filmId,
-                            title = record.title,
-                            year = record.year,
-                            duration_seconds = record.durationSeconds,
-                            size_bytes = record.totalBytes,
-                            position_seconds = record.positionSeconds,
-                            has_cover = true,
-                        )
-                        destination = Destination.Play(
-                            film,
-                            record.positionSeconds,
-                            store.downloadedFile(record.filmId),
-                        )
-                    },
                     onOpenFilm = { openFilm(it) },
                 )
                 tab == Tab.SETTINGS -> SettingsScreen(
@@ -299,8 +392,7 @@ private fun FilmsRoot(store: AppStore) {
                     },
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(end = 18.dp, bottom = 18.dp)
-                        .background(MaterialTheme.colorScheme.primary, CircleShape),
+                        .padding(end = 16.dp, bottom = 16.dp),
                 )
             }
         }

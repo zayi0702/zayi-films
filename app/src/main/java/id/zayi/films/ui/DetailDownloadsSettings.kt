@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,15 +25,26 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.DownloadDone
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Logout
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Replay
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -43,13 +56,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
 import id.zayi.films.BuildConfig
 import id.zayi.films.data.ApiException
 import id.zayi.films.data.AppStore
@@ -67,6 +81,7 @@ import java.io.File
 
 // ---------------------------------------------------------------- detail
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DetailScreen(
     store: AppStore,
@@ -78,6 +93,7 @@ fun DetailScreen(
     var detail by remember(card.id) { mutableStateOf<FilmDetail?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var watchedBusy by remember { mutableStateOf(false) }
+    var deleteDownloadAsk by remember { mutableStateOf(false) }
     val downloads by store.local.downloads.collectAsState()
     val download = downloads.firstOrNull { it.filmId == card.id }
     val scope = rememberCoroutineScope()
@@ -108,17 +124,23 @@ fun DetailScreen(
 
     Column(Modifier.fillMaxSize()) {
         Row(
-            Modifier.fillMaxWidth().padding(8.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-            }
+            IconDiscButton(
+                icon = Icons.AutoMirrored.Filled.ArrowBack,
+                description = "Back",
+                onClick = onBack,
+            )
+            Spacer(Modifier.width(12.dp))
             Text(
                 "Film",
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.weight(1f),
             )
+            if (download?.state == "done") {
+                FactPill("Offline ready", Icons.Filled.DownloadDone, strong = true)
+            }
         }
         when {
             detail == null && error != null -> ErrorState(error.orEmpty()) {
@@ -137,83 +159,66 @@ fun DetailScreen(
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 16.dp)
                 ) {
-                    Row {
+                    // Backdrop hero. Poster is the art; scrim keeps
+                    // the title readable over any cover, both themes.
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(248.dp)
+                            .shadow(10.dp, RoundedCornerShape(16.dp), clip = false)
+                            .clip(RoundedCornerShape(16.dp))
+                            .border(
+                                1.dp, MaterialTheme.colorScheme.outlineVariant,
+                                RoundedCornerShape(16.dp),
+                            ),
+                    ) {
+                        PosterImage(
+                            coverUrl = store.api.coverUrl(film.id, 720),
+                            authHeader = store.api.authHeader(),
+                            title = film.title,
+                            hasCover = film.has_cover,
+                            modifier = Modifier.fillMaxSize(),
+                        )
                         Box(
-                            Modifier
-                                .width(140.dp)
-                                .aspectRatio(2f / 3f)
-                                .clip(RoundedCornerShape(House.Radius))
-                                .background(MaterialTheme.colorScheme.surface)
-                                .border(
-                                    1.dp, MaterialTheme.colorScheme.outlineVariant,
-                                    RoundedCornerShape(House.Radius),
-                                ),
-                        ) {
-                            Box(
-                                Modifier.fillMaxSize().padding(10.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    film.title,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    textAlign = TextAlign.Center,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            Modifier.fillMaxSize().background(
+                                Brush.verticalGradient(
+                                    listOf(Color.Transparent, Color(0xF214161A))
                                 )
-                            }
-                            if (film.has_cover) {
-                                AsyncImage(
-                                    model = ImageRequest.Builder(context)
-                                        .data(store.api.coverUrl(film.id, 480))
-                                        .addHeader(
-                                            store.api.authHeader().first,
-                                            store.api.authHeader().second,
-                                        )
-                                        .build(),
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                            }
-                        }
-                        Spacer(Modifier.width(16.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(film.title, style = MaterialTheme.typography.headlineSmall)
-                            Spacer(Modifier.height(8.dp))
-                            val facts = listOfNotNull(
-                                film.year?.toString(),
-                                formatDuration(film.duration_seconds)
-                                    .takeIf { it.isNotBlank() },
-                                formatBytes(film.size_bytes).takeIf { it.isNotBlank() },
-                                if (film.width > 0) "${film.width}x${film.height}" else null,
-                            ).joinToString(" · ")
-                            Text(
-                                facts,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            if (film.position_seconds > 0 && !film.watched) {
-                                Spacer(Modifier.height(6.dp))
-                                Text(
-                                    "Stopped at ${formatClock(film.position_seconds)}. " +
-                                        "${formatDuration(film.duration_seconds - film.position_seconds)} left.",
-                                    color = MaterialTheme.colorScheme.primary,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-                            }
-                            if (film.watched) {
-                                Spacer(Modifier.height(6.dp))
-                                Text(
-                                    "Watched",
-                                    color = MaterialTheme.colorScheme.primary,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-                            }
-                            if (download?.state == "done") {
-                                Spacer(Modifier.height(6.dp))
-                                Text(
-                                    "Downloaded. Plays offline.",
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
+                        )
+                        Column(
+                            Modifier.align(Alignment.BottomStart)
+                                .fillMaxWidth().padding(16.dp)
+                        ) {
+                            Text(
+                                film.title,
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = Color.White,
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                film.year?.let { FactPill(it.toString()) }
+                                formatDuration(film.duration_seconds)
+                                    .takeIf { it.isNotBlank() }
+                                    ?.let { FactPill(it, Icons.Filled.Schedule) }
+                                formatBytes(film.size_bytes)
+                                    .takeIf { it.isNotBlank() }
+                                    ?.let { FactPill(it, Icons.Filled.Storage) }
+                                if (film.width > 0) {
+                                    FactPill("${film.width}x${film.height}")
+                                }
+                                if (film.watched) {
+                                    FactPill("Watched", Icons.Filled.Check, true)
+                                }
+                                if (film.position_seconds > 0 && !film.watched) {
+                                    FactPill(
+                                        "${formatDuration(film.duration_seconds - film.position_seconds)} left",
+                                        Icons.Filled.PlayArrow, true,
+                                    )
+                                }
                             }
                         }
                     }
@@ -232,6 +237,7 @@ fun DetailScreen(
                         Spacer(Modifier.height(10.dp))
                         BorderedButton(
                             "Play from start",
+                            icon = Icons.Filled.Replay,
                             onClick = { onPlay(film, 0) },
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -282,8 +288,18 @@ fun DetailScreen(
                                 }
                             },
                             icon = Icons.Filled.Check,
+                            loading = watchedBusy,
                             modifier = Modifier.weight(1f),
                             selected = film.watched,
+                        )
+                    }
+                    if (download != null) {
+                        Spacer(Modifier.height(10.dp))
+                        DangerButton(
+                            "Delete download",
+                            onClick = { deleteDownloadAsk = true },
+                            icon = Icons.Filled.Delete,
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
                     if (download != null && download.state != "done") {
@@ -299,7 +315,8 @@ fun DetailScreen(
                             color = MaterialTheme.colorScheme.primary,
                         )
                         Text(
-                            "${formatBytes(download.doneBytes)} of " +
+                            "${downloadPercent(download)}% · " +
+                                "${formatBytes(download.doneBytes)} of " +
                                 formatBytes(download.totalBytes),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -315,12 +332,31 @@ fun DetailScreen(
                         Spacer(Modifier.height(20.dp))
                     }
                     if (film.overview.isNotBlank()) {
-                        Text("About", style = MaterialTheme.typography.titleMedium)
-                        Spacer(Modifier.height(8.dp))
-                        Text(film.overview)
-                        Spacer(Modifier.height(20.dp))
+                        Column(
+                            Modifier.fillMaxWidth()
+                                .clip(RoundedCornerShape(House.Radius))
+                                .background(MaterialTheme.colorScheme.surface)
+                                .border(
+                                    1.dp,
+                                    MaterialTheme.colorScheme.outlineVariant,
+                                    RoundedCornerShape(House.Radius),
+                                )
+                                .padding(16.dp)
+                        ) {
+                            Text("About", style = MaterialTheme.typography.titleMedium)
+                            Spacer(Modifier.height(8.dp))
+                            Text(film.overview,
+                                style = MaterialTheme.typography.bodyLarge)
+                        }
+                        Spacer(Modifier.height(16.dp))
                     }
-                    Text("Tracks", style = MaterialTheme.typography.titleMedium)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.VolumeUp, contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(21.dp))
+                        Spacer(Modifier.width(9.dp))
+                        Text("Tracks", style = MaterialTheme.typography.titleMedium)
+                    }
                     Spacer(Modifier.height(8.dp))
                     Text(
                         "Audio: " + if (film.audio_tracks.isEmpty()) {
@@ -355,6 +391,27 @@ fun DetailScreen(
             }
         }
     }
+    if (deleteDownloadAsk && download != null) {
+        AlertDialog(
+            onDismissRequest = { deleteDownloadAsk = false },
+            title = { Text("Delete this download?") },
+            text = {
+                Text(
+                    "\"${card.title}\" will be removed from this device. " +
+                        "It stays in All Films."
+                )
+            },
+            confirmButton = {
+                DangerButton("Delete", icon = Icons.Filled.Delete, onClick = {
+                    store.deleteDownload(card.id)
+                    deleteDownloadAsk = false
+                })
+            },
+            dismissButton = {
+                BorderedButton("Keep", onClick = { deleteDownloadAsk = false })
+            },
+        )
+    }
 }
 
 fun downloadPercent(record: DownloadRecord?): Int =
@@ -362,202 +419,16 @@ fun downloadPercent(record: DownloadRecord?): Int =
         (100 * record.doneBytes / record.totalBytes).toInt()
     } else 0
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FlowChips(labels: List<String>, onClick: (String) -> Unit) {
-    var row = mutableListOf<String>()
-    val rows = mutableListOf<List<String>>()
-    var width = 0
-    for (label in labels) {
-        val w = label.length + 4
-        if (width + w > 42 && row.isNotEmpty()) {
-            rows += row
-            row = mutableListOf()
-            width = 0
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        labels.forEach { label ->
+            ActionChip(label, onClick = { onClick(label) })
         }
-        row += label
-        width += w
-    }
-    if (row.isNotEmpty()) rows += row
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        rows.forEach { labelsInRow ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                labelsInRow.forEach { label ->
-                    ActionChip(label, onClick = { onClick(label) })
-                }
-            }
-        }
-    }
-}
-
-// ---------------------------------------------------------------- downloads
-
-@Composable
-fun DownloadsScreen(
-    store: AppStore,
-    onPlayDownload: (DownloadRecord) -> Unit,
-    onOpenFilm: (FilmCard) -> Unit,
-) {
-    val downloads by store.local.downloads.collectAsState()
-    var deleteTarget by remember { mutableStateOf<DownloadRecord?>(null) }
-
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
-        Text("Downloads", style = MaterialTheme.typography.headlineMedium)
-        Text(
-            if (downloads.isEmpty()) "Films you download play offline."
-            else "${downloads.size} films · ${formatBytes(store.storageTotalBytes())} on this device",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall,
-        )
-        Spacer(Modifier.height(16.dp))
-        if (downloads.isEmpty()) {
-            EmptyState(
-                "No downloads yet. Open a film and tap Download."
-            )
-        } else {
-            Column(
-                Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                downloads.forEach { record ->
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(House.Radius))
-                            .background(MaterialTheme.colorScheme.surface)
-                            .border(
-                                1.dp, MaterialTheme.colorScheme.outlineVariant,
-                                RoundedCornerShape(House.Radius),
-                            )
-                            .padding(14.dp),
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    record.title,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    maxLines = 2,
-                                )
-                                Text(
-                                    listOfNotNull(
-                                        record.year?.toString(),
-                                        formatDuration(record.durationSeconds)
-                                            .takeIf { it.isNotBlank() },
-                                        formatBytes(
-                                            if (record.state == "done") record.doneBytes
-                                            else record.totalBytes
-                                        ).takeIf { it.isNotBlank() },
-                                    ).joinToString(" · "),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Text(
-                                    when (record.state) {
-                                        "done" -> "Ready offline" +
-                                            if (record.positionSeconds > 5) {
-                                                " · stopped at " +
-                                                    formatClock(record.positionSeconds)
-                                            } else ""
-                                        "downloading" -> "Downloading ${downloadPercent(record)}%"
-                                        "paused" -> "Paused at ${downloadPercent(record)}%"
-                                        "waiting" -> "Waiting. " +
-                                            "It runs when the connection allows."
-                                        else -> "Did not finish. Tap Resume."
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                            IconButton(onClick = { deleteTarget = record }) {
-                                Icon(
-                                    Icons.Filled.Delete,
-                                    contentDescription = "Delete download",
-                                )
-                            }
-                        }
-                        if (record.state != "done") {
-                            Spacer(Modifier.height(8.dp))
-                            LinearProgressIndicator(
-                                progress = {
-                                    if (record.totalBytes > 0) {
-                                        (record.doneBytes.toFloat() / record.totalBytes)
-                                            .coerceIn(0f, 1f)
-                                    } else 0f
-                                },
-                                modifier = Modifier.fillMaxWidth().height(6.dp),
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            if (record.state == "done") {
-                                PrimaryButton(
-                                    "Play",
-                                    onClick = { onPlayDownload(record) },
-                                    icon = Icons.Filled.PlayArrow,
-                                    modifier = Modifier.weight(1f),
-                                )
-                            } else if (record.state == "downloading" ||
-                                record.state == "waiting"
-                            ) {
-                                BorderedButton(
-                                    "Pause",
-                                    onClick = { store.pauseDownload(record.filmId) },
-                                    icon = Icons.Filled.Pause,
-                                    modifier = Modifier.weight(1f),
-                                )
-                            } else {
-                                PrimaryButton(
-                                    "Resume",
-                                    onClick = { store.resumeDownload(record.filmId) },
-                                    icon = Icons.Filled.Download,
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                            BorderedButton(
-                                "Details",
-                                onClick = {
-                                    onOpenFilm(
-                                        FilmCard(
-                                            id = record.filmId,
-                                            title = record.title,
-                                            year = record.year,
-                                            duration_seconds = record.durationSeconds,
-                                            size_bytes = record.totalBytes,
-                                            position_seconds = record.positionSeconds,
-                                            has_cover = true,
-                                        )
-                                    )
-                                },
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    }
-                }
-                Spacer(Modifier.height(24.dp))
-            }
-        }
-    }
-
-    deleteTarget?.let { record ->
-        AlertDialog(
-            onDismissRequest = { deleteTarget = null },
-            title = { Text("Delete this download?") },
-            text = {
-                Text(
-                    "\"${record.title}\" will be removed from this device. " +
-                        "It stays in your library."
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    store.deleteDownload(record.filmId)
-                    deleteTarget = null
-                }) { Text("Delete") }
-            },
-            dismissButton = {
-                TextButton(onClick = { deleteTarget = null }) { Text("Keep") }
-            },
-        )
     }
 }
 
@@ -580,7 +451,19 @@ fun SettingsScreen(store: AppStore, onShowUpdate: () -> Unit) {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text("Settings", style = MaterialTheme.typography.headlineMedium)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            BrandMark(46.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Settings", style = MaterialTheme.typography.headlineMedium)
+                Text(
+                    "Look, player, downloads, and updates.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            FactPill("v${BuildConfig.VERSION_NAME}", strong = true)
+        }
 
         SectionLabel("Account")
         Column(
@@ -594,23 +477,32 @@ fun SettingsScreen(store: AppStore, onShowUpdate: () -> Unit) {
                 )
                 .padding(16.dp),
         ) {
-            Text(
-                "Signed in as ${store.secrets.username.ifBlank { "you" }}",
-                style = MaterialTheme.typography.bodyLarge,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.AccountCircle, contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(26.dp))
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    "Signed in as ${store.secrets.username.ifBlank { "you" }}",
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+            }
             Spacer(Modifier.height(10.dp))
             BorderedButton(
                 "Sign out",
+                icon = Icons.Filled.Logout,
                 onClick = { signOutAsk = true },
                 modifier = Modifier.fillMaxWidth(),
             )
         }
 
         SectionLabel("Look")
+        LookPreview(settings)
         ToggleRow(
             "Light theme",
             "Off is the dark cinema look.",
             settings.lightTheme,
+            icon = Icons.Filled.DarkMode,
         ) { store.settingsStore.update { s -> s.copy(lightTheme = it) } }
         ChoiceRow(
             "Cover size",
@@ -633,6 +525,11 @@ fun SettingsScreen(store: AppStore, onShowUpdate: () -> Unit) {
             "One tap resumes the last film.",
             settings.floatingContinue,
         ) { store.settingsStore.update { s -> s.copy(floatingContinue = it) } }
+        ToggleRow(
+            "Reduce motion",
+            "Stops press shrink, fades, and poster fade-in.",
+            settings.reduceMotion,
+        ) { store.settingsStore.update { s -> s.copy(reduceMotion = it) } }
 
         SectionLabel("Player")
         ChoiceRow(
@@ -644,13 +541,14 @@ fun SettingsScreen(store: AppStore, onShowUpdate: () -> Unit) {
                 it.copy(subtitleSize = SubtitleSize.entries[index])
             }
         }
-        ToggleRow("Subtitles on", "When a film has subtitle tracks.", settings.subtitlesOn) {
+        ToggleRow("Subtitles on", "When a film has subtitle tracks.", settings.subtitlesOn, icon = Icons.Filled.Subtitles) {
             store.settingsStore.update { s -> s.copy(subtitlesOn = it) }
         }
         ToggleRow(
             "Picture in picture",
             "Keep playing in a small window when you leave the app.",
             settings.pictureInPicture,
+            icon = Icons.Filled.PictureInPictureAlt,
         ) { store.settingsStore.update { s -> s.copy(pictureInPicture = it) } }
         ToggleRow("Keep screen on while playing", "", settings.keepScreenOn) {
             store.settingsStore.update { s -> s.copy(keepScreenOn = it) }
@@ -667,13 +565,16 @@ fun SettingsScreen(store: AppStore, onShowUpdate: () -> Unit) {
             "Download on Wi-Fi only",
             "Off also allows phone data.",
             settings.wifiOnlyDownloads,
+            icon = Icons.Filled.Wifi,
         ) { store.settingsStore.update { s -> s.copy(wifiOnlyDownloads = it) } }
-        Text(
-            "Downloads use ${formatBytes(store.storageTotalBytes()).ifBlank { "0 MB" }} " +
-                "on this device.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall,
-        )
+        Row {
+            FactPill(
+                "Downloads use " +
+                    formatBytes(store.storageTotalBytes()).ifBlank { "0 MB" } +
+                    " on this device",
+                Icons.Filled.Storage,
+            )
+        }
 
         SectionLabel("Updates")
         Column(
@@ -698,12 +599,14 @@ fun SettingsScreen(store: AppStore, onShowUpdate: () -> Unit) {
             Spacer(Modifier.height(12.dp))
             PrimaryButton(
                 text = updateButtonLabel(badge, checking = false, downloading = false),
+                icon = Icons.Filled.SystemUpdate,
                 onClick = onShowUpdate,
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(10.dp))
             BorderedButton(
                 "Changelog",
+                icon = Icons.Filled.Info,
                 onClick = { changelogAsk = true },
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -722,13 +625,13 @@ fun SettingsScreen(store: AppStore, onShowUpdate: () -> Unit) {
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
+                DangerButton("Sign out", icon = Icons.Filled.Logout, onClick = {
                     signOutAsk = false
                     store.signOut()
-                }) { Text("Sign out") }
+                })
             },
             dismissButton = {
-                TextButton(onClick = { signOutAsk = false }) { Text("Stay") }
+                BorderedButton("Stay", onClick = { signOutAsk = false })
             },
         )
     }
@@ -761,7 +664,7 @@ fun SettingsScreen(store: AppStore, onShowUpdate: () -> Unit) {
                 }
             },
             confirmButton = {
-                TextButton(onClick = { changelogAsk = false }) { Text("Close") }
+                BorderedButton("Close", onClick = { changelogAsk = false })
             },
         )
     }
@@ -769,8 +672,73 @@ fun SettingsScreen(store: AppStore, onShowUpdate: () -> Unit) {
 
 @Composable
 private fun SectionLabel(text: String) {
-    Spacer(Modifier.height(8.dp))
-    Text(text, style = MaterialTheme.typography.titleMedium)
+    Spacer(Modifier.height(10.dp))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.width(4.dp).height(22.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(MaterialTheme.colorScheme.primary)
+        )
+        Spacer(Modifier.width(10.dp))
+        Text(text, style = MaterialTheme.typography.titleLarge)
+    }
+}
+
+/** Live look preview: cover size and theme show at once. */
+@Composable
+private fun LookPreview(settings: id.zayi.films.data.Settings) {
+    val scheme = MaterialTheme.colorScheme
+    Column(
+        Modifier.fillMaxWidth()
+            .shadow(3.dp, RoundedCornerShape(House.Radius), clip = false)
+            .clip(RoundedCornerShape(House.Radius))
+            .background(scheme.surface)
+            .border(1.dp, scheme.outlineVariant, RoundedCornerShape(House.Radius))
+            .padding(16.dp)
+    ) {
+        Text("Preview", style = MaterialTheme.typography.titleSmall,
+            color = scheme.primary)
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            repeat(3) { index ->
+                Column(Modifier.weight(1f)) {
+                    Box(
+                        Modifier.fillMaxWidth().aspectRatio(2f / 3f)
+                            .clip(RoundedCornerShape(House.Radius))
+                            .background(scheme.surfaceContainerHigh)
+                            .border(1.dp, scheme.outlineVariant,
+                                RoundedCornerShape(House.Radius)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Filled.Movie,
+                            contentDescription = null,
+                            tint = scheme.primary,
+                            modifier = Modifier.size(30.dp),
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        listOf("Film one", "Film two", "Film three")[index],
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                    )
+                    if (settings.showDuration) {
+                        Text("2024 · 1h 40m",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Text(
+            if (settings.lightTheme) "Light look, ${settings.coverSize.label.lowercase()} covers."
+            else "Dark cinema look, ${settings.coverSize.label.lowercase()} covers.",
+            style = MaterialTheme.typography.bodySmall,
+            color = scheme.onSurfaceVariant,
+        )
+    }
 }
 
 /**
@@ -846,6 +814,8 @@ fun UpdateDialog(store: AppStore, onDismiss: () -> Unit) {
     }
 
     AlertDialog(
+        shape = RoundedCornerShape(House.DialogRadius),
+        containerColor = MaterialTheme.colorScheme.surface,
         onDismissRequest = { if (!downloading) onDismiss() },
         title = {
             Text(
@@ -859,7 +829,22 @@ fun UpdateDialog(store: AppStore, onDismiss: () -> Unit) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 if (checking) {
-                    Text("One moment.")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.CircularProgressIndicator(
+                            modifier = Modifier.size(22.dp),
+                            color = MaterialTheme.colorScheme.primary,
+                            strokeWidth = 2.5.dp,
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Text("Checking the update server.")
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth().height(6.dp)
+                            .clip(RoundedCornerShape(3.dp)),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                    )
                 }
                 info?.let { update ->
                     if (update.changelog.isNotBlank()) {
@@ -878,8 +863,10 @@ fun UpdateDialog(store: AppStore, onDismiss: () -> Unit) {
                     Spacer(Modifier.height(12.dp))
                     LinearProgressIndicator(
                         progress = { progress.coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth().height(6.dp),
+                        modifier = Modifier.fillMaxWidth().height(8.dp)
+                            .clip(RoundedCornerShape(4.dp)),
                         color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
                     )
                     Text(
                         "Downloading ${(progress * 100).toInt()}%",
@@ -895,22 +882,23 @@ fun UpdateDialog(store: AppStore, onDismiss: () -> Unit) {
         },
         confirmButton = {
             if (info != null) {
-                TextButton(
-                    onClick = { downloadAndInstall() },
+                PrimaryButton(
+                    text = updateButtonLabel(
+                        info?.version, checking, downloading, downloadedVersion
+                    ),
+                    icon = Icons.Filled.Download,
+                    loading = downloading,
                     enabled = !checking && !downloading,
-                ) {
-                    Text(
-                        updateButtonLabel(
-                            info?.version, checking, downloading, downloadedVersion
-                        )
-                    )
-                }
+                    onClick = { downloadAndInstall() },
+                )
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !downloading) {
-                Text(if (info != null) "Later" else "Close")
-            }
+            BorderedButton(
+                text = if (info != null) "Later" else "Close",
+                enabled = !downloading,
+                onClick = onDismiss,
+            )
         },
     )
 }

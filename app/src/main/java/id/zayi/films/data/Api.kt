@@ -53,7 +53,10 @@ class Api(private val secrets: SecretStore) {
 
     val base: String get() = secrets.serverUrl.trimEnd('/')
 
-    fun coverUrl(filmId: String, width: Int = 480): String =
+    // Cards are 96-148dp wide. 360px covers them on dense
+    // screens and is near half the bytes of 480px. The detail
+    // page asks for 480 by name.
+    fun coverUrl(filmId: String, width: Int = 360): String =
         "$base/api/app/img/$filmId?w=$width"
 
     fun streamUrl(filmId: String): String = "$base/api/app/stream/$filmId"
